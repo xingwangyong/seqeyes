@@ -2523,7 +2523,7 @@ void MainWindow::showUsage()
         "<h3>SeqEyes Usage Guide</h3>"
 
         "<p><b>Navigation & Viewing:</b><br>"
-        "- <b>Zoom / Pan:</b> Controlled by Settings -> Interactions. (Default: Zoom = Mouse wheel; Pan = Drag.)<br>"
+        "- <b>Zoom / Pan:</b> Controlled by Settings -> Interactions. (Default: Zoom = Mouse wheel; Pan = Drag)<br>"
         "- <b>Reset View:</b> View -> Reset View<br>"
         "- <b>Update Displayed Region:</b><br>"
         "Adjust the <b>Time</b> window, the <b>TR</b> range, or the <b>Block index</b> (Start-End/Inc) to change the visible portion of the sequence.</p>"
