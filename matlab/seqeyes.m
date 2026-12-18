@@ -1,7 +1,7 @@
 function seqeyes(varargin)
 % Wrapper for SeqEyes
 %
-% Use seqeyes to open a .seq file or an in-memory sequence, with options.
+% Use seqeyes to open a .seq or .bseq file or an in-memory sequence, with options.
 %
 % Usage:
 %   seqeyes                     % Launch SeqEyes with no input
@@ -78,7 +78,7 @@ if nargin > 0
             seq_arg = ''; % No source
             options = varargin; % All args are options
             
-        elseif endsWith(last_arg, '.seq')
+        elseif endsWith(last_arg, {'.seq', '.bseq'}, 'IgnoreCase', true)
             % The last argument is a filename
             seq_arg = last_arg;
             % All previous arguments are options
@@ -123,13 +123,13 @@ if nargin > 0
                     options = varargin(1:end-1);
                 end
             else
-                error(['Last argument must be: (1) seq object, (2) .seq filename, ', ...
+                error(['Last argument must be: (1) seq object, (2) .seq or .bseq filename, ', ...
                     'or (3) backtick-wrapped variable name like `name`, ``name, ', ...
                     'or name``, or (4) an option like --help']);
             end
         end
     else
-        error(['Last argument must be: (1) seq object, (2) .seq filename, ', ...
+        error(['Last argument must be: (1) seq object, (2) .seq or .bseq filename, ', ...
             'or (3) backtick-wrapped variable name like `name`, ``name, ', ...
             'or name``, or (4) an option like --help']);
     end

@@ -227,7 +227,7 @@ QString makeAdcRoosTemplateKey(const ADCEvent& adc)
         .arg(adc.numSamples)
         .arg(adc.dwellTime)
         .arg(adc.delay)
-        .arg(adc.phaseModulationShape)
+        .arg(adc.phaseModulationShapeID)
         .arg(quantizeKey(adc.freqOffset, 1e6))
         .arg(quantizeKey(adc.freqPPM, 1e6))
         .arg(quantizeKey(adc.phasePPM, 1e6));
@@ -952,7 +952,7 @@ void PulseqLoader::OpenPulseqFile()
         parentForDialog,
         "Select a Pulseq File",
         startDir,
-        "Text Files (*.seq);;All Files (*)",
+        "Pulseq Files (*.seq *.bseq);;All Files (*)",
         nullptr,
         options
     );
@@ -1105,10 +1105,22 @@ void PulseqLoader::ClearPulseqCache(bool withUi)
  */
 std::pair<int, int> PulseqLoader::ReadFileVersion(const std::string& filename)
 {
-    std::ifstream file(filename, std::ios::in);
+    std::ifstream file(filename, std::ios::in | std::ios::binary);
     if (!file.is_open())
     {
         return std::make_pair(-1, -1);
+    }
+
+    if (ExternalSequence::hasBinaryHeader(file))
+    {
+        // The 8-byte magic is followed by three native int64 version components.
+        int64_t version[3] = {};
+        file.seekg(8);
+        if (!file.read(reinterpret_cast<char*>(version), sizeof(version)) ||
+            version[0] < 0 || version[0] > INT_MAX || version[1] < 0 || version[1] > INT_MAX ||
+            version[2] < 0 || version[2] > INT_MAX)
+            return {-1, -1};
+        return {static_cast<int>(version[0]), static_cast<int>(version[1])};
     }
 
     std::string line;

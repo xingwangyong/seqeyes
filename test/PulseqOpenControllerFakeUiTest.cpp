@@ -142,7 +142,7 @@ private slots:
         QVERIFY(!result.ok);
         QCOMPARE(result.status, OpenResult::Status::Warning);
         QCOMPARE(result.errorTitle, QStringLiteral("File Error"));
-        QVERIFY(result.errorMessage.contains(QStringLiteral("Please select a .seq file")));
+        QVERIFY(result.errorMessage.contains(QStringLiteral("Please select a .seq or .bseq file")));
         QCOMPARE(ui.warnings.size(), 1);
         QCOMPARE(ui.warnings[0].title, QStringLiteral("File Error"));
         QVERIFY(ui.criticals.isEmpty());
@@ -180,6 +180,55 @@ private slots:
         QVERIFY(ui->warnings.isEmpty());
         QVERIFY(ui->criticals.isEmpty());
         QCOMPARE(loader->getSequenceLoadState(), PulseqLoader::SequenceLoadState::Loaded);
+    }
+
+    void binarySequence_preservesEventsAndCustomLabelsOnReopen()
+    {
+        MainWindow window;
+        auto* loader = window.getPulseqLoader();
+        loader->setAutoStartTrajectoryAfterLoad(false);
+        loader->setAutoStartPnsAfterLoad(false);
+        auto fakeUi = std::make_unique<FakePulseqLoadUi>();
+        auto* ui = fakeUi.get();
+        loader->setLoadUiForTesting(std::move(fakeUi));
+        PulseqOpenController controller(*loader, *ui);
+
+        // Signed fixture from Pulseq MATLAB 1.5.2 writeBinary.
+        const QString path = resolveSeq(QStringLiteral("rf_trid_adc.bseq"));
+        for (int i = 0; i < 2; ++i) {
+            QVERIFY(controller.openPath(path).ok);
+            QVERIFY(loader->getSequence()->isBinary());
+            const auto& blocks = loader->getDecodedSeqBlocks();
+            QCOMPARE(blocks.size(), size_t(2));
+            QVERIFY(blocks[0]->isRF());
+            QVERIFY(blocks[1]->isTrapGradient(0));
+            QVERIFY(blocks[1]->isADC());
+            QCOMPARE(blocks[1]->GetADCEvent().numSamples, 16);
+            QCOMPARE(blocks[1]->GetADCEvent().dwellTime, 62500);
+            int value = 0;
+            bool isFlag = false;
+            QVERIFY(loader->getExtensionValueAfterBlock(0, QStringLiteral("TRID"), value, isFlag));
+            QCOMPARE(value, 7);
+            QVERIFY(!isFlag);
+            QVERIFY(controller.openPath(resolveSeq(QStringLiteral("writeFid.seq"))).ok);
+            QVERIFY(!loader->getSequence()->isBinary());
+        }
+    }
+
+    void truncatedBinary_isRejected()
+    {
+        QFile fixture(resolveSeq(QStringLiteral("rf_trid_adc.bseq")));
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const QByteArray bytes = fixture.readAll();
+        QTemporaryDir dir;
+        QFile file(dir.filePath(QStringLiteral("broken.bseq")));
+        for (const auto size : {qsizetype(12), bytes.size() - 1}) {
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(bytes.left(size)), size);
+            file.close();
+            ExternalSequence sequence;
+            QVERIFY(!sequence.load(file.fileName().toStdString()));
+        }
     }
 
     void failurePath_restoresBusyHidesProgressAndShowsCritical()

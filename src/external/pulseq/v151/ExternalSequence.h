@@ -33,7 +33,7 @@ namespace SEQ_NAMESPACE {
 
 // Define the path separator depending on the compile target
 // it is different on host and scanner MPCU
-#if defined(VXWORKS) 
+#if defined(VXWORKS)
 #define PATH_SEPARATOR "/"
 #elif defined (BUILD_PLATFORM_LINUX)
 #define PATH_SEPARATOR "/"
@@ -91,6 +91,7 @@ struct RFEvent
 	int magShape;        /**< @brief ID of shape for magnitude */
 	int phaseShape;      /**< @brief ID of shape for phase */
 	int timeShape;       /**< @brief ID of shape for time sampling points */
+    float shape_dur;     /**< @brief Duration of the RF shape (us) */
 	float center;        /**< @brief Effective RF center of the pulse shape measured from the start of the shape (us) */
     float freqPPM;       /**< @brief B0-dependent frequency offset of transmitter (ppm) */
     float phasePPM;      /**< @brief B0-dependent phase offset of transmitter (rad/MHz) */
@@ -135,14 +136,14 @@ struct GradEvent
  */
 struct ADCEvent
 {
-	int numSamples;           /**< @brief Number of samples */
-	int dwellTime;            /**< @brief Dwell time of ADC readout (ns) */
-	int delay;                /**< @brief Delay before first sample (us) */
-    float freqPPM;            /**< @brief B0-dependent frequency offset of receiver (ppm) */
-    float phasePPM;           /**< @brief B0-dependent phase offset of receiver (rad/MHz) */
-    float freqOffset;         /**< @brief Constant frequency offset of receiver (Hz) */
-	float phaseOffset;        /**< @brief Phase offset of receiver (rad) */
-	int phaseModulationShape; /**< @brief Phase modulation shape of receiver (rad) */
+	int numSamples;             /**< @brief Number of samples */
+	int dwellTime;              /**< @brief Dwell time of ADC readout (ns) */
+	int delay;                  /**< @brief Delay before first sample (us) */
+    float freqPPM;              /**< @brief B0-dependent frequency offset of receiver (ppm) */
+    float phasePPM;             /**< @brief B0-dependent phase offset of receiver (rad/MHz) */
+    float freqOffset;           /**< @brief Constant frequency offset of receiver (Hz) */
+	float phaseOffset;          /**< @brief Phase offset of receiver (rad) */
+	int phaseModulationShapeID; /**< @brief Phase modulation shape of receiver (rad) */
 };
 
 /**
@@ -195,7 +196,7 @@ struct SoftDelayEvent
 {
 	int numID;                        /**< @brief Numeric index of the soft delay to help the intepreter (together with the hint string) to identify the delay and allocate it to the UI element*/
 	int offset;                       /**< @brief Offset (positive or negative) added to the delay after the division by the factor (us) */
-	int factor;                       /**< @brief Factor by which the value on the user interface needs to be divided for calculating the final delay applied to the sequence */
+	float factor;                     /**< @brief Factor by which the value on the user interface needs to be divided for calculating the final delay applied to the sequence */
 	char hint[SOFT_DELAY_HINT_LENGTH]; /**< @brief Text hint corresponding to this soft delay, e.g. TE */
 };
 
@@ -227,14 +228,14 @@ struct RotationEvent
  * @brief all supported labels
  */
 enum Labels {
-	SLC, 
-	SEG, 
-	ECO, 
-	PHS, 
+	SLC,
+	SEG,
+	ECO,
+	PHS,
 	SET,
 	ACQ,
-	LIN, 
-	PAR, 
+	LIN,
+	PAR,
     AVG,
     REP, // LAST_ADC_RELEVANT_LABEL
     ONCE,
@@ -248,12 +249,12 @@ const int LAST_ADC_RELEVANT_LABEL = REP;
 enum Flags{
 	NAV,
 	REV,
-	SMS, 
+	SMS,
 	REF,
 	IMA,
 	OFF,
 	NOISE, // LAST_ADC_RELEVANT_FLAG
-	PMC, 
+	PMC,
 	NOPOS,
 	NOROT,
 	NOSCL,
@@ -263,7 +264,7 @@ const int NUM_FLAGS=FLAG_UNKNOWN;
 const int LAST_ADC_RELEVANT_FLAG = NOISE;
 
 template <class T>
-struct LabelStorage 
+struct LabelStorage
 {
 	std::vector<T>  val;							/**< @brief current label values */
 	std::vector<bool> bValUpdated;					/**< @brief flag whether the numeric label value was updated in this block */
@@ -273,16 +274,16 @@ struct LabelStorage
 /**
  * @brief List of MDH IDs
  *
- * Stores IDs/Labels/Flags that relate MDH headers 
+ * Stores IDs/Labels/Flags that relate MDH headers
  */
-struct LabelValueStorage 
+struct LabelValueStorage
 {
 	LabelStorage<int>  num;     /**< @brief current numeric label values and corresponding state flags */
     LabelStorage<bool> flag;    /**< @brief current flag value */
     std::vector<int>   getAdcCounters(bool bIgnoreREP, bool bAlsoIgnoreAVG); /**< @brief current ADC-relevant numeric label values as a simple vector */
 };
 
-struct MinMaxLabelStorage 
+struct MinMaxLabelStorage
 {
 	std::vector<int>  numValMin;				/**< @brief minimum of the numeric label values */
 	std::vector<int>  numValMax;				/**< @brief maximum of the numeric label values */
@@ -303,7 +304,7 @@ struct MinMaxLabelStorage
 class LabelStateAndBookkeeping
 {
   public:
-    LabelStateAndBookkeeping() { 
+    LabelStateAndBookkeeping() {
 		initBookkeeping();
         initCurrState();
 	}
@@ -332,10 +333,10 @@ class LabelStateAndBookkeeping
     // *                                                                    *
     // * ------------------------------------------------------------------ *
     void updateLabelValues(SeqBlock* pBlock);
-    
+
 	bool checkLabelValuesADC();         // called for each ADC event during sequence execution
     void updateBookkeepingRecordsADC(); // called for each ADC event during sequence preparation
-    
+
 	bool isFirstScanInSlice();
     bool isLastScanInSlice();
     bool isLastScanInMeas();
@@ -385,18 +386,18 @@ inline bool LabelStateAndBookkeeping::isLastScanInMeas(){ return m_lastInMeas ==
 /**
  * @brief Label event (extension)
  *
- * Stores set/inc MDH headers and the corresponding target NameID (key) 
+ * Stores set/inc MDH headers and the corresponding target NameID (key)
  */
 struct LabelEvent
 {
-	std::pair<int,int >  numVal;		/**< @brief set/inc value of the target label */		
+	std::pair<int,int >  numVal;		/**< @brief set/inc value of the target label */
 	std::pair<int,bool > flagVal;		/**< @brief set/unset bool value of the target flag */
 };
 
 struct LabelMap
 {
 	typedef std::pair<Labels,Flags> tP;
-	typedef std::map<std::string, tP> tM; 
+	typedef std::map<std::string, tP> tM;
 	tM mapStrToLabel;
 	std::map<int,std::string> mapLabelIdToStr;
 	std::map<int,std::string> mapFlagIdToStr;
@@ -427,7 +428,7 @@ public:
 	/**
 	 * @brief Constructor
 	 */
-	SeqBlock() { 
+	SeqBlock() {
 		gradWaveforms.resize(NUM_GRADS);
 		gradExtTrapForms.resize(NUM_GRADS);
 	}
@@ -452,7 +453,6 @@ public:
 	 */
 	bool    isArbGradWithOversampling(int channel);
 
-
 	/**
 	 * @brief Return `true` if block has extended trapezoid event on given channel
 	 */
@@ -472,17 +472,17 @@ public:
 	 * @brief Return `true` if block has a trigger command
 	 */
 	bool    isTrigger();
-	
+
 	/**
 	 * @brief Return `true` if block has a gradient rotation command
 	 */
 	bool    isRotation();
 
 	/**
-	 * @brief Return `true` if block has a soft delay extension 
+	 * @brief Return `true` if block has a soft delay extension
 	 */
 	bool    isSoftDelay();
-	
+
 	/**
 	 * @brief Return index of this block
 	 */
@@ -586,7 +586,7 @@ public:
      * @brief Do we have RF shimming events in the block?
      */
     bool hasRfShim();
-    
+
 	/**
      * @brief Return the array of RF shimming events
      */
@@ -601,17 +601,17 @@ public:
 	 * @brief set the actual soft delay for the current block calculated based on the extension event
 	 */
 	void setActualSoftDelay_ru(long softDelay_ru);
-	
+
 	/**
 	 * @brief get the actual soft delay of the current block calculated based on the extension event
 	 */
 	long getActualSoftDelay_ru();
-	
+
 	/**
 	 * @brief Return the trigger command event
 	 */
 	RotationEvent& GetRotationEvent();
-	
+
 	/**
 	 * @brief Return a brief string description of the block
 	 */
@@ -636,6 +636,19 @@ public:
 	bool     isLabel();
 
 	static double getBlockDurationRaster();
+    static double getGradientRaster();
+
+	void gradientsAt(double dTimeInBlock, std::vector<double>& vResult);
+    void gradMomentsAt(double dTimeInBlock, std::vector<double>& vResult);
+    void totalBlockGradMoments(std::vector<double>& vResult);
+    bool areAllGradientsConstantInRange(double dStartTimeInBlock, double dEndInBlock);
+	void computeLocalPhaseAndFrequencyOffsets(const std::vector<double>& positionOffset_mm, const std::vector<double>& gradientScaling, double timeInBlockStart_us, double timeInBlockEnd_us, double timeInBlockToSample_us, double& dFreqAdd_Hz, double& dPhaseAdd_Cycles);
+
+protected:
+	// internal helper functions, should not be called directly
+    double gradMomentOneTrap(int i);
+    double gradMomentOneExtTrap(int i);
+    double gradMomentOneArbitrary(int i);
 
 protected:
 	int index;          /**< @brief Index of this block */
@@ -671,6 +684,8 @@ protected:
 
 	// static for the duraton raster
 	static double s_blockDurationRaster;
+    // static for the gradient raster
+    static double s_gradientRaster;
 };
 
 // * ------------------------------------------------------------------ *
@@ -725,7 +740,7 @@ inline std::string SeqBlock::GetTypeString() {
 	if (isRotation()) type = type + " Rot";
 	if (isTrigger()) type = type + " Trig";
 	if (isSoftDelay()) type = type + " SoftDelay";
-	
+
 	return type;
 }
 
@@ -740,6 +755,7 @@ inline float*    SeqBlock::GetRFPhasePtr() { return &rfPhase[0]; }
 inline int       SeqBlock::GetRFLength() { return rfAmplitude.size(); }
 inline float     SeqBlock::GetRFDwellTime() { return rfDwellTime_us; }
 inline double SeqBlock::getBlockDurationRaster() {return SeqBlock::s_blockDurationRaster; }
+inline double SeqBlock::getGradientRaster() {return SeqBlock::s_gradientRaster; }
 
 inline void      SeqBlock::free() {
 	// Force the memory to be freed
@@ -798,7 +814,7 @@ class ExternalSequence
 	~ExternalSequence();
 
 	/**
-	 * @brief Reset the sequence in memory 
+	 * @brief Reset the sequence in memory
 	 *
 	 * Resets the state of the class to an empty sequence
 	 */
@@ -842,6 +858,22 @@ class ExternalSequence
 	enum load_mode {lm_singlefile=0, lm_shapes, lm_events, lm_blocks};
 	bool load(std::istream &data_stream, load_mode loadMose = lm_singlefile);
 
+	// Probe the magic bytes without consuming the header.
+	static bool hasBinaryHeader(std::istream& stream);
+
+	/**
+	 * @brief Load the sequence from a binary Pulseq file stream.
+	 *
+	 * Reads the binary Pulseq format and populates the internal sequence
+	 * libraries and block tables.
+	 */
+	bool loadBinary(std::istream& data_stream);
+
+	/**
+	 * @brief True if the loaded sequence was in binary format
+	 */
+	bool isBinary() { return bIsBinary; }
+
 	/**
 	 * @brief Report the version of the loaded sequence
 	 *
@@ -869,13 +901,6 @@ class ExternalSequence
 	 * @brief A pointer-type to the low-level print function
 	 */
 	typedef void (*PrintFunPtr)(const std::string &str);
-
-	/**
-	 * @brief Get the name of an unknown label by its ID
-	 * @param labelId The label ID (>= 1000 for unknown labels)
-	 * @return The original label name (e.g., "TRID") or empty string if not found
-	 */
-	std::string GetUnknownLabelName(int labelId) const;
 
 	/**
 	 * @brief Set the output print function
@@ -918,7 +943,7 @@ class ExternalSequence
      * @return a list of strings (or empty vector)
      */
     std::vector<std::string> GetAllDefinitions();
-    
+
 	/**
 	 * @brief Return number of sequence blocks
 	 */
@@ -943,6 +968,47 @@ class ExternalSequence
 	 * @return true if successful
 	 */
 	bool decodeBlock(SeqBlock *block);
+
+	// SeqEyes custom labels and raw Roos pTx shapes.
+	std::string GetUnknownLabelName(int labelId) const;
+    bool getDecompressedShapeByID(int shapeId, std::vector<float>& shape) {
+        shape.clear();
+        return getDecompressedShapeForID(shapeId, shape);
+    }
+
+	/**
+	 * @brief Set arbitrary gradient sampling mode, for compatibility with the recent PR, may be removed in future
+	 *
+	 * This affects how we decode the arbitrary gradient samples with oversampling when calling decodeBlock().
+	 * If  m_ArbGradSamplingMode is 'ags_center', raster center samples of the arbitrary grads are exported,
+	 * for 'ags_edge' we return the samples defined on the raster edge.
+	 *
+	 * @param  bool  If arbitrary gradient samples are defined on the raster center, true by default
+	 */
+    inline void SetArbGradCenterSampling(const bool arbGradCenterSampling) { m_ArbGradSamplingMode = arbGradCenterSampling ? ags_center : ags_edge; }
+
+	/**
+     * @brief Set arbitrary gradient sampling mode to preserve oversampling
+     *
+     * This affects how we decode the arbitrary gradient samples with oversampling when calling decodeBlock().
+     * If  m_ArbGradSamplingMode is 'ags_preserve_oversampling', all samples of the arbitrary grads are exported,
+     * including raster center and raster edge.
+     *
+     * @param  bool  If arbitrary gradient samples are defined on the raster center, true by default
+     */
+    inline void SetArbGradPreserveOversampling()
+    {
+        m_ArbGradSamplingMode = ags_preserve_oversampling;
+    }
+
+	/**
+     * @brief Decode only the arbitrary gradient part of the block
+     *
+     * This maily involves decompressing arbitrary gradient shapes.
+     *
+     * @return true if successful
+     */
+    bool decodeArbGradInBlock(SeqBlock* block);
 
 	/**
 	 * @brief Decode only the ext trap part of the block
@@ -973,12 +1039,103 @@ class ExternalSequence
 	bool isSignatureCheckSucceeded();
 
 	bool usesRfShimExtension();
-    bool getRfShimEventByID(int id, RfShimmingEvent& rfse); 
-    bool getDecompressedShapeByID(int shapeId, std::vector<float>& shape);
-	
+    bool getRfShimEventByID(int id, RfShimmingEvent& rfse);
+
+	/**
+	 * @brief Modulate RF phase according to a constant FOV position offset. Onlu blocks that contain RF pulses plaid out during non-constant gradients are updated
+	 *
+	 * Iterates through every block in the currently loaded sequence. For each block
+	 * containing an RF pulse the function checks whether the gradients vary during
+	 * the RF interval, optionally resamples the RF to 1-μs dwell, applies a
+	 * position-dependent phase modulation based on gradient moments, inserts the
+	 * updated shapes / RF event into the corresponding libraries when no identical
+	 * entry exists yet, updates the RF event ID in the block table, and returns the
+	 * number of modified blocks.
+	 *
+	 * @param positionOffsetPulseqFrame_mm Position offset vector in millimetres,
+	 *        defined in the Pulseq logical coordinate frame  (x, y, z)
+	 * @return Number of modified blocks, or -1 on invalid input or error.
+	 */
+    int applyRfPhaseModulation(const std::vector<double>& positionOffsetPulseqFrame_mm, const std::vector<double>& gradientScaling);
+
+	/**
+     * @brief Update phase modulation in all blocks according to a constant FOV position offset. Only blocks that contain ADC objects plaid out during non-constant gradients are updated
+     *
+     * Iterates through every block in the currently loaded sequence. For each block
+     * containing an ADC object the function checks whether the gradients vary during
+     * the ADC-on interval,  and applies a position-dependent phase modulation based
+	 * on gradient moments, inserts the updated shapes and ADC events into the
+	 * corresponding libraries when no identicalentry exists yet, updates the ADC event
+	 * ID in the block table, and returns the number of modified blocks.
+     *
+     * @param positionOffsetPulseqFrame_mm Position offset vector in millimetres,
+	 *        defined in the Pulseq logical coordinate frame  (x, y, z)
+	 * @return Number of modified blocks, or -1 on invalid input or error.
+     */
+    int updateAdcPhaseModulation(const std::vector<double>& positionOffsetPulseqFrame_mm, const std::vector<double>& gradientScaling);
+
+	std::map<int, ADCEvent>::iterator GetAdcLibraryIteratorBegin() { return m_adcLibrary.begin(); }
+    std::map<int, ADCEvent>::iterator GetAdcLibraryIteratorEnd() { return m_adcLibrary.end(); }
+
+	/**
+     * @brief fill in the decompressed shape samples into the provided vector
+     *
+     * Fails if shapeID is unknown, or the size of the provided vector doesn't match
+	 * the decompressed size. If the vector is empty it is automatically allocated to
+	 * the correct size.
+     * @return true or false.
+     */
+    bool getDecompressedShapeForID(int nShapeID, std::vector<float>& vecShape);
+
   private:
 
-	static const int MAX_LINE_SIZE;	/**< @brief Maximum length of line */
+	/**
+	 * @brief Find or insert a shape into the library, with deduplication.
+	 *
+	 * Searches the shape library for an existing entry matching the given
+	 * samples. If found, returns its ID. If not found, creates a new
+	 * uncompressed shape entry and returns the new ID.
+	 *
+	 * @param samples    Normalised [0,1) sample values
+	 * @param keyToId    Local deduplication map (stringified samples -> ID)
+	 * @param nextId     Next available shape ID counter; incremented if new entry created
+	 * @return ID of existing or newly inserted shape
+	 */
+	int findOrInsertShape(const std::vector<float>& samples,
+	                      std::map<std::string, int>& keyToId,
+	                      int& nextId);
+
+	/**
+	 * @brief Find or insert an RF event into the library, with deduplication.
+	 *
+	 * Searches the RF library for an existing entry matching all fields of
+	 * the given RF event. If found, returns its ID. If not found, creates a
+	 * new RF event entry and returns the new ID.
+	 *
+	 * @param rfEvent  RF event to find or insert
+	 * @param keyToId  Local deduplication map (stringified RF event -> ID)
+	 * @param nextId   Next available RF ID counter; incremented if new entry created
+	 * @return ID of existing or newly inserted RF event
+	 */
+	int findOrInsertRfEvent(const RFEvent& rfEvent,
+	                        std::map<std::string, int>& keyToId,
+	                        int& nextId);
+
+	/**
+     * @brief Find or insert an ADC event into the library, with deduplication.
+     *
+     * Searches the ADC library for an existing entry matching all fields of
+     * the given ADC event. If found, returns its ID. If not found, creates a
+     * new ADC event entry and returns the new ID.
+     *
+     * @param adcEvent ADC event to find or insert
+     * @param keyToId  Local deduplication map (stringified ADC event -> ID)
+     * @param nextId   Next available ADC ID counter; incremented if new entry created
+     * @return ID of existing or newly inserted ADC event
+     */
+    int               findOrInsertAdcEvent(const ADCEvent& adcEvent, std::map<std::string, int>& keyToId, int& nextId);
+
+	static const int  MAX_LINE_SIZE; /**< @brief Maximum length of line */
 	static const char COMMENT_CHAR;	/**< @brief Character defining the start of a comment line */
 
 	// *** Private helper functions ***
@@ -997,7 +1154,7 @@ class ExternalSequence
 	 * @param MAX_SIZE maximum size of the buffer
 	 */
 	// MZ: VC2008 / VD13 do not seem to properly handle the errors streams
-	//static std::istream& 
+	//static std::istream&
 	enum gl_ret {gl_false=0, gl_true, gl_truncated};
     static int getline(std::istream& stream, char* buffer, const int MAX_SIZE, bool bRaw=false);
 
@@ -1071,7 +1228,13 @@ class ExternalSequence
 	 * @return 1 if labels references are not recognized
 	 * @return -1 if labels/values references are invalid
 	 */
+    enum dl_ret{dl_ok = 0, dl_unknown = 1, dl_ignored = 2, dl_error = -1};
 	int decodeLabel(ExtType, int&, char*, LabelEvent&);
+
+	/**
+	 * @brief Decode binary LABELSET/LABELINC label index to internal label event.
+	 */
+	int decodeBinaryLabel(ExtType exttype, int value, int labelIndex, LabelEvent& label);
 
 	// *** Static helper function ***
 
@@ -1093,6 +1256,8 @@ class ExternalSequence
 
 	std::map<std::string,int> m_fileIndex;     /**< @brief File location of sections, [RF], [ADC] etc */
 	std::set<int> m_fileSections;              /**< @brief File location of sections and EOF additionally */
+	enum ags_modes{ags_center=1, ags_edge, ags_preserve_oversampling /* future modes:***, ags_resample_to_center, ags_resample_to_edge, ags_resample_to_oversampling*/};
+	int m_ArbGradSamplingMode;                 /**< @brief which gradient samples are returned */
 
 	// Low level sequence blocks
 	std::vector<EventIDs> m_blocks;            /**< @brief List of sequence blocks */
@@ -1105,6 +1270,8 @@ class ExternalSequence
 	// Global user-specified definitions
 	std::map<std::string, std::string >m_definitions_str;  /**< @brief Custom definitions provided through [DEFINITIONS] section (stored as strings) */
 	std::map<std::string, std::vector<double> >m_definitions;  /**< @brief Custom definitions provided through [DEFINITIONS] section (converted to doubles) */
+
+	bool bIsBinary; /**< @brief Flag whether the loaded file was in binary format or not */
 
 	// pulseq file signature (read from file)
 	std::map<std::string, std::string >m_signatureMap;  /**< @brief A hash of the internal sequence data structures stored in the [SIGNATURE] section along with auxilary pieces of information */
@@ -1128,18 +1295,18 @@ class ExternalSequence
 	std::map<int, RotationEvent>   m_rotationLibrary;  /**< @brief Library of rotation events */
 	std::map<int, LabelEvent>      m_labelsetLibrary;  /**< @brief Library of labelset events */
 	std::map<int, LabelEvent>      m_labelincLibrary;  /**< @brief Library of labelinc events */
-	std::map<std::string, int>     m_unknownLabelIds;  /**< @brief Per-sequence IDs assigned to custom label names */
 	std::map<int, SoftDelayEvent>  m_softDelayLibrary; /**< @brief Library of soft delay events */
     std::map<int, RfShimmingEvent> m_rfShimLibrary;    /**< @brief Library of RF shimming events */
+    std::map<std::string, int> m_unknownLabelIds;
     LabelMap                       m_labelMap;         /**< @brief labelMap is useful for loading labels or damping/visualising values */
-    
+
     // List of basic shapes (referenced by events)
 	std::map<int,CompressedShape> m_shapeLibrary;    /**< @brief Library of compressed shapes */
 	// raster times
-	double m_dAdcRasterTime_us; // Siemens default: 1e-07s 
-	double m_dGradientRasterTime_us; // Siemens default: 1e-05s 
-	double m_dRadiofrequencyRasterTime_us; // Siemens default: 1e-06s 
-	double m_dBlockDurationRaster_us; // Siemens default: 1e-05s 
+	double m_dAdcRasterTime_us; // Siemens default: 1e-07s
+	double m_dGradientRasterTime_us; // Siemens default: 1e-05s
+	double m_dRadiofrequencyRasterTime_us; // Siemens default: 1e-06s
+	double m_dBlockDurationRaster_us; // Siemens default: 1e-05s
 };
 
 // * ------------------------------------------------------------------ *
@@ -1180,17 +1347,6 @@ inline bool ExternalSequence::getRfShimEventByID(int id, RfShimmingEvent& rfse) 
     return true;
 }
 
-inline bool ExternalSequence::getDecompressedShapeByID(int shapeId, std::vector<float>& shape) {
-    shape.clear();
-    std::map<int, CompressedShape>::iterator it = m_shapeLibrary.find(shapeId);
-    if (it == m_shapeLibrary.end())
-        return false;
-    shape.resize(it->second.numUncompressedSamples);
-    if (shape.empty())
-        return true;
-    return decompressShape(it->second, &shape[0]);
-}
-	
 // optionally close SEQ_NAMESPACE
 #ifdef SEQ_NAMESPACE
 }; // namespace SEQ_NAMESPACE

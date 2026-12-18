@@ -30,9 +30,10 @@ OpenResult PulseqOpenController::openPath(QString candidatePath)
         return OpenResult::warning(QStringLiteral("File Error"), message);
     }
 
-    if (!fileInfo.isFile() || fileInfo.suffix().compare(QStringLiteral("seq"), Qt::CaseInsensitive) != 0)
+    if (!fileInfo.isFile() || (fileInfo.suffix().compare(QStringLiteral("seq"), Qt::CaseInsensitive) != 0 &&
+                               fileInfo.suffix().compare(QStringLiteral("bseq"), Qt::CaseInsensitive) != 0))
     {
-        const QString message = QStringLiteral("Please select a .seq file:\n%1").arg(candidatePath);
+        const QString message = QStringLiteral("Please select a .seq or .bseq file:\n%1").arg(candidatePath);
         qWarning().noquote() << message;
         if (!m_loader.isSilentMode())
             m_ui.showWarning(QStringLiteral("File Error"), message);

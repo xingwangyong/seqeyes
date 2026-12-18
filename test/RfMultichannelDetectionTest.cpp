@@ -36,7 +36,8 @@ private:
     {
         return {
             QStringLiteral("gre2d_pTxSingleChan_8Tx.seq"),
-            QStringLiteral("v142/gre2d_pTxSingleChan_8Tx.seq")
+            QStringLiteral("v142/gre2d_pTxSingleChan_8Tx.seq"),
+            QStringLiteral("roos_8tx.bseq")
         };
     }
 
