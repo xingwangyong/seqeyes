@@ -952,7 +952,7 @@ void PulseqLoader::OpenPulseqFile()
         parentForDialog,
         "Select a Pulseq File",
         startDir,
-        "Pulseq Files (*.seq *.bseq);;All Files (*)",
+        "Pulseq Files (*.seq *.bseq *.seqbin *.bin);;All Files (*)",
         nullptr,
         options
     );

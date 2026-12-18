@@ -15,7 +15,7 @@ A brief overview of SeqEyes can be found at the  [2026 pulseq virtual meeting](h
   - Alternatively: download the unsigned app bundle zip from [github releases](https://github.com/xingwangyong/seqeyes/releases). See [macOS unsigned app notes](doc/macos_unsigned_app.md).
 
 ## Usage
-- Open a Pulseq text file (`.seq`) or binary file (`.bseq`) in the GUI
+- Open a Pulseq text file (`.seq`) or binary file (`.bseq`, `.seqbin`, or `.bin`) in the GUI. A `.bin` file must have a Pulseq binary header.
 - Use the command line interface 
 ```bash
 seqeyes filename.seq

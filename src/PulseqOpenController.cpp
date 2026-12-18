@@ -5,6 +5,8 @@
 
 #include <QFileInfo>
 #include <QDebug>
+#include <QStringList>
+#include <fstream>
 
 PulseqOpenController::PulseqOpenController(PulseqLoader& loader, IPulseqLoadUi& ui)
     : m_loader(loader),
@@ -30,10 +32,27 @@ OpenResult PulseqOpenController::openPath(QString candidatePath)
         return OpenResult::warning(QStringLiteral("File Error"), message);
     }
 
-    if (!fileInfo.isFile() || (fileInfo.suffix().compare(QStringLiteral("seq"), Qt::CaseInsensitive) != 0 &&
-                               fileInfo.suffix().compare(QStringLiteral("bseq"), Qt::CaseInsensitive) != 0))
+    static const QStringList extensions = {
+        QStringLiteral("seq"), QStringLiteral("bseq"), QStringLiteral("seqbin"), QStringLiteral("bin")
+    };
+    const QString suffix = fileInfo.suffix().toLower();
+    QString message;
+    if (!fileInfo.isFile() || !extensions.contains(suffix))
     {
-        const QString message = QStringLiteral("Please select a .seq or .bseq file:\n%1").arg(candidatePath);
+        message = QStringLiteral("Please select a .seq, .bseq, .seqbin or .bin file:\n%1").arg(candidatePath);
+    }
+    else if (suffix == QStringLiteral("bin"))
+    {
+        // Reject unrelated binary data before the version reader tries the text parser.
+        std::ifstream file(normalizedPath.toStdString(), std::ios::binary);
+        if (!file)
+            message = QStringLiteral("Cannot open file:\n%1").arg(candidatePath);
+        else if (!ExternalSequence::hasBinaryHeader(file))
+            message = QStringLiteral("Missing Pulseq binary header in file:\n%1").arg(candidatePath);
+    }
+
+    if (!message.isEmpty())
+    {
         qWarning().noquote() << message;
         if (!m_loader.isSilentMode())
             m_ui.showWarning(QStringLiteral("File Error"), message);

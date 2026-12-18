@@ -142,7 +142,7 @@ private slots:
         QVERIFY(!result.ok);
         QCOMPARE(result.status, OpenResult::Status::Warning);
         QCOMPARE(result.errorTitle, QStringLiteral("File Error"));
-        QVERIFY(result.errorMessage.contains(QStringLiteral("Please select a .seq or .bseq file")));
+        QVERIFY(result.errorMessage.contains(QStringLiteral("Please select a .seq, .bseq, .seqbin or .bin file")));
         QCOMPARE(ui.warnings.size(), 1);
         QCOMPARE(ui.warnings[0].title, QStringLiteral("File Error"));
         QVERIFY(ui.criticals.isEmpty());
@@ -182,6 +182,32 @@ private slots:
         QCOMPARE(loader->getSequenceLoadState(), PulseqLoader::SequenceLoadState::Loaded);
     }
 
+    void unrelatedBin_isRejectedBeforeLoading()
+    {
+        PulseqLoader loader(nullptr);
+        FakePulseqLoadUi ui;
+        PulseqOpenController controller(loader, ui);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        // Even a valid text sequence must not pass the binary header check.
+        const QString path = dir.filePath(QStringLiteral("text.BIN"));
+        QVERIFY(QFile::copy(resolveSeq(QStringLiteral("writeFid.seq")), path));
+        const auto result = controller.openPath(path);
+        QCOMPARE(result.status, OpenResult::Status::Warning);
+        QVERIFY(result.errorMessage.contains(QStringLiteral("Pulseq binary header")));
+        QCOMPARE(ui.warnings.size(), 1);
+        QVERIFY(ui.busyStates.isEmpty());
+    }
+
+    void binarySequence_preservesEventsAndCustomLabelsOnReopen_data()
+    {
+        QTest::addColumn<QString>("suffix");
+        QTest::newRow("bseq") << QStringLiteral("bseq");
+        QTest::newRow("seqbin") << QStringLiteral("seqbin");
+        QTest::newRow("bin") << QStringLiteral("bin");
+        QTest::newRow("mixed-case") << QStringLiteral("BiN");
+    }
+
     void binarySequence_preservesEventsAndCustomLabelsOnReopen()
     {
         MainWindow window;
@@ -194,7 +220,11 @@ private slots:
         PulseqOpenController controller(*loader, *ui);
 
         // Signed fixture from Pulseq MATLAB 1.5.2 writeBinary.
-        const QString path = resolveSeq(QStringLiteral("rf_trid_adc.bseq"));
+        QFETCH(QString, suffix);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("rf_trid_adc.") + suffix);
+        QVERIFY(QFile::copy(resolveSeq(QStringLiteral("rf_trid_adc.bseq")), path));
         for (int i = 0; i < 2; ++i) {
             QVERIFY(controller.openPath(path).ok);
             QVERIFY(loader->getSequence()->isBinary());

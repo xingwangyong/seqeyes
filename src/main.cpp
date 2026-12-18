@@ -143,7 +143,7 @@ static void registerOptions(QCommandLineParser& parser, bool includeBuiltInHelpV
     parser.addOption(QCommandLineOption(QStringList() << "capture-snapshots", "Capture sequence and trajectory snapshots to the specified directory and exit (implies --headless)", "out_dir"));
 
     // Positional argument for file
-    parser.addPositionalArgument("file", "Pulseq sequence file (.seq or .bseq) to open", "[file]");
+    parser.addPositionalArgument("file", "Pulseq sequence file (.seq, .bseq, .seqbin or .bin) to open", "[file]");
 }
 
 static bool isHeadless(const QCommandLineParser& parser)
