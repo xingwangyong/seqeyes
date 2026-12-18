@@ -62,12 +62,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      # ---- Qt ----
+      # Reuse the wheel build's Python instead of letting install-qt-action select a newer one.
       - name: Install Qt 6.8 LTS (Windows)
         if: runner.os == 'Windows'
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
+          setup-python: false
           arch: ${{ matrix.qt_arch }}
           cache: true
 
@@ -76,6 +77,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.9.2'
+          setup-python: false
           cache: true
 
       # ---- MSVC (Windows only) ----
