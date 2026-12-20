@@ -11,6 +11,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <cmath>
 
 class FakePulseqLoadUi : public IPulseqLoadUi
 {
@@ -243,6 +244,115 @@ private slots:
             QVERIFY(controller.openPath(resolveSeq(QStringLiteral("writeFid.seq"))).ok);
             QVERIFY(!loader->getSequence()->isBinary());
         }
+    }
+
+    void binaryEquivalence_data()
+    {
+        QTest::addColumn<QString>("name");
+        for (const char* name : {"fid", "gre", "epi_labels", "soft_delay", "rf_shim",
+                                 "radial_rotation", "spiral", "extended_trap", "oversampled", "raster_20us"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void binaryEquivalence()
+    {
+        QFETCH(QString, name);
+        const QString base = QStringLiteral("binary_equivalence/") + name;
+        MainWindow textWindow, binaryWindow;
+        auto* text = textWindow.getPulseqLoader();
+        auto* binary = binaryWindow.getPulseqLoader();
+        for (auto* loader : {text, binary}) {
+            loader->setSilentMode(true);
+            loader->setAutoStartPnsAfterLoad(false);
+            loader->setAutoStartTrajectoryAfterLoad(true);
+            const QString path = resolveSeq(base + (loader == text ? ".seq" : ".bseq"));
+            QVERIFY2(loader->OpenPulseqFilePath(path), qPrintable(path));
+            QCOMPARE(loader->getSequence()->isBinary(), loader == binary);
+            QVERIFY(loader->waitForBackgroundComputations());
+            QCOMPARE(loader->getTrajectoryState(), PulseqLoader::TrajectoryState::Ready);
+            QVERIFY(!loader->getTrajectoryKxAdc().isEmpty());
+        }
+
+        QCOMPARE(binary->getTimeUnits(), text->getTimeUnits());
+        QCOMPARE(binary->getBlockEdges(), text->getBlockEdges());
+        QCOMPARE(binary->getUsedExtensions(), text->getUsedExtensions());
+        QCOMPARE(binary->getUnifiedRfChannelCount(), text->getUnifiedRfChannelCount());
+        const auto& a = text->getDecodedSeqBlocks();
+        const auto& b = binary->getDecodedSeqBlocks();
+        QCOMPARE(b.size(), a.size());
+        for (int i = 0; i < int(a.size()); ++i) {
+            QCOMPARE(binary->getActiveLabels(i), text->getActiveLabels(i));
+            QCOMPARE(b[i]->isADC(), a[i]->isADC());
+            if (a[i]->isADC()) {
+                QCOMPARE(b[i]->GetADCEvent().numSamples, a[i]->GetADCEvent().numSamples);
+                QCOMPARE(b[i]->GetADCEvent().dwellTime, a[i]->GetADCEvent().dwellTime);
+                QCOMPARE(b[i]->GetADCEvent().delay, a[i]->GetADCEvent().delay);
+            }
+            QCOMPARE(b[i]->isSoftDelay(), a[i]->isSoftDelay());
+            if (a[i]->isSoftDelay()) {
+                const auto& x = a[i]->GetSoftDelayEvent();
+                const auto& y = b[i]->GetSoftDelayEvent();
+                QCOMPARE(y.numID, x.numID);
+                QCOMPARE(y.offset, x.offset);
+                QCOMPARE(y.factor, x.factor);
+                QCOMPARE(QByteArray(y.hint), QByteArray(x.hint));
+            }
+        }
+
+        // The text writer rounds amplitudes. NaNs mark breaks between plotted segments.
+        auto compare = [](const char* field, const QVector<double>& x, const QVector<double>& y,
+                          bool phase = false) {
+            QVERIFY2(x.size() == y.size(), field);
+            for (qsizetype i = 0; i < x.size(); ++i) {
+                if (std::isnan(x[i]) && std::isnan(y[i]))
+                    continue;
+                // Rounding near pi can put the two phases on opposite sides of the wrap.
+                const double delta = phase ? std::remainder(x[i] - y[i], 2 * std::acos(-1.0)) : x[i] - y[i];
+                QVERIFY2(std::abs(delta) <= 1e-6 + 1e-5 * std::abs(x[i]),
+                         qPrintable(QString("%1[%2]: text=%3 binary=%4").arg(field).arg(i)
+                                    .arg(x[i], 0, 'g', 12).arg(y[i], 0, 'g', 12)));
+            }
+        };
+        // Request the same on-demand series that WaveformDrawer uses, at full resolution.
+        const double end = text->getBlockEdges().last();
+        constexpr int width = 4096;
+        PulseqLoader::UnifiedRfViewport x, y;
+        text->getUnifiedRfViewport(0, end, width, x);
+        binary->getUnifiedRfViewport(0, end, width, y);
+        QCOMPARE(x.ampValueByChannel.size(), name == "rf_shim" ? 4 : 1);
+        QCOMPARE(y.ampValueByChannel.size(), x.ampValueByChannel.size());
+        QCOMPARE(y.phaseValueByChannel.size(), x.ampValueByChannel.size());
+        QCOMPARE(x.phaseValueByChannel.size(), x.ampValueByChannel.size());
+        for (int c = 0; c < x.ampValueByChannel.size(); ++c) {
+            QVERIFY(!x.ampValueByChannel[c].isEmpty());
+            QVERIFY(!x.phaseValueByChannel[c].isEmpty());
+            compare("RF amplitude", x.ampValueByChannel[c], y.ampValueByChannel[c]);
+            compare("RF phase", x.phaseValueByChannel[c], y.phaseValueByChannel[c], true);
+            compare("RF amplitude time", x.ampTimeByChannel[c], y.ampTimeByChannel[c]);
+            compare("RF phase time", x.phaseTimeByChannel[c], y.phaseTimeByChannel[c]);
+        }
+        QCOMPARE(binary->getAdcTime(), text->getAdcTime());
+        compare("ADC", text->getAdcValues(), binary->getAdcValues());
+        QVector<double> tx, vx, ty, vy;
+        text->getAdcPhaseViewport(0, end, width, tx, vx);
+        binary->getAdcPhaseViewport(0, end, width, ty, vy);
+        compare("ADC phase time", tx, ty);
+        QVERIFY(!vx.isEmpty());
+        compare("ADC phase", vx, vy, true);
+        for (int c = 0; c < 3; ++c) {
+            text->getGradViewportDecimated(c, 0, end, width, tx, vx);
+            binary->getGradViewportDecimated(c, 0, end, width, ty, vy);
+            for (auto* block : a) {
+                if (block->isTrapGradient(c) || block->isArbitraryGradient(c) || block->isExtTrapGradient(c))
+                    QVERIFY(!vx.isEmpty());
+            }
+            compare("gradient time", tx, ty);
+            compare(c == 0 ? "Gx" : c == 1 ? "Gy" : "Gz", vx, vy);
+        }
+        QCOMPARE(binary->getTrajectoryTimeAdcSec(), text->getTrajectoryTimeAdcSec());
+        compare("Kx", text->getTrajectoryKxAdc(), binary->getTrajectoryKxAdc());
+        compare("Ky", text->getTrajectoryKyAdc(), binary->getTrajectoryKyAdc());
+        compare("Kz", text->getTrajectoryKzAdc(), binary->getTrajectoryKzAdc());
     }
 
     void truncatedBinary_isRejected()

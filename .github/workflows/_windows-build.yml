@@ -79,6 +79,7 @@ jobs:
           $testExecutables = @(
             "ReopenEquivalenceTest.exe",
             "PulseqLoaderStateTest.exe",
+            "PulseqOpenControllerFakeUiTest.exe",
             "RfMultichannelDetectionTest.exe",
             "PerfZoomTest.exe"
           )

@@ -33,7 +33,7 @@ def detect_seqeye(bin_dir: str | None = None) -> str:
     return exe_candidates[0]
 
 def main():
-    ap = argparse.ArgumentParser(description="Load all .seq headlessly")
+    ap = argparse.ArgumentParser(description="Load all Pulseq fixtures headlessly")
     ap.add_argument("--bin-dir", help="Directory containing built executables (SeqEye, tests)")
     args = ap.parse_args()
 
@@ -44,7 +44,8 @@ def main():
     # when they only affect less common fixtures or older format folders.
     # Recurse so versioned fixtures under subfolders like seq_files/v142 also
     # participate in CI load coverage.
-    files = sorted(seq_dir.rglob("*.seq"))
+    files = sorted(f for f in seq_dir.rglob("*")
+                   if f.is_file() and f.suffix.lower() in {".seq", ".bseq", ".seqbin", ".bin"})
     passed = 0
     failed = 0
     for f in files:

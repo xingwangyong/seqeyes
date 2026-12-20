@@ -40,6 +40,9 @@ jobs:
       - name: Run PulseqLoaderStateTest
         run: python test/test_loader_state.py --bin-dir "${{ inputs.bin_dir }}" --qt-bin "${{ inputs.bin_dir }}"
 
+      - name: Run PulseqOpenControllerFakeUiTest including binary equivalence
+        run: python test/test_open_controller_fake_ui.py --bin-dir "${{ inputs.bin_dir }}" --qt-bin "${{ inputs.bin_dir }}"
+
       - name: Run RfMultichannelDetectionTest
         shell: pwsh
         timeout-minutes: 5
